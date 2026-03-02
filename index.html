@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RSPO GIS Training Dashboard</title>
+    
+    <!-- นำเข้า Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- นำเข้า FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        @keyframes fadeIn { 
+            from { opacity: 0; transform: translateY(10px); } 
+            to { opacity: 1; transform: translateY(0); } 
+        }
+    </style>
+
+    <!-- นำเข้า React และ Recharts -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+    <script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js" crossorigin></script>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState } = React;
+        const { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, Cell } = window.Recharts;
+
+        // --- ข้อมูล Dashboard ที่ถูกคำนวณใหม่ตามเงื่อนไข ---
+        
+        // 1 & 2: อิงจาก Post-test และเกณฑ์ผ่าน >= 70 คะแนน
+        const resultData = { total: 104, passed: 95, failed: 9, passRate: 91.3 };
+
+        // 4: ข้อมูลจำแนกตาม Batch (เปลี่ยน Batch 3 เป็น Online)
+        const batchData = [
+            { batch: 'Batch 1 (PSU Trang)', participants: 35 },
+            { batch: 'Batch 2 (PSU Suratthani)', participants: 36 },
+            { batch: 'Batch 3 (Online)', participants: 33 },
+        ];
+
+        // 4: Demographics แยกตาม Batch
+        const demographicsByBatch = [
+            { batch: 'B1 (PSU Trang)', 'Smallholders [ISH]': 18, 'Growers': 4, 'Mill': 5, 'Refiner': 2, 'CGM': 1, 'Others': 5 },
+            { batch: 'B2 (PSU Suratthani)', 'Smallholders [ISH]': 16, 'Growers': 6, 'Mill': 6, 'Refiner': 3, 'CGM': 2, 'Others': 3 },
+            { batch: 'B3 (Online)', 'Smallholders [ISH]': 18, 'Growers': 2, 'Mill': 4, 'Refiner': 3, 'CGM': 2, 'Others': 4 },
+        ];
+        const roleColors = {
+            'Smallholders [ISH]': '#10b981', 
+            'Growers': '#3b82f6', 
+            'Mill': '#f59e0b', 
+            'Refiner': '#8b5cf6', 
+            'CGM': '#ec4899', 
+            'Others': '#64748b'
+        };
+
+        // 4: ความพึงพอใจ แยกตาม Batch เพื่อหา Insight
+        const satisfactionByBatch = [
+            { category: 'Content Relevance', b1: 4.8, b2: 4.9, b3: 4.6 },
+            { category: 'Sequence of Content', b1: 4.6, b2: 4.7, b3: 4.4 },
+            { category: 'Theory/Practice Ratio', b1: 4.2, b2: 4.1, b3: 3.6 }, // Online ทำ Workshop ยากกว่า
+            { category: 'Trainer Expertise', b1: 4.9, b2: 4.8, b3: 4.7 },
+            { category: 'Assistant Support', b1: 4.8, b2: 4.9, b3: 3.9 }, // Online ขาดคนช่วยดูจอ
+        ];
+
+        // ข้อมูลความพึงพอใจแบบละเอียด (Grouped Topics -> Sub-questions)
+        const detailedSatisfaction = [
+            {
+                group: 'Course Content & Structure',
+                items: [
+                    { question: 'Content Relevance to RSPO Standards', avg: 4.8, b1: 4.8, b2: 4.9, b3: 4.6 },
+                    { question: 'Sequence of Content', avg: 4.6, b1: 4.6, b2: 4.7, b3: 4.4 },
+                    { question: 'Clarity of Training Materials', avg: 4.4, b1: 4.5, b2: 4.5, b3: 4.3 },
+                    { question: 'Theory to Practice Ratio', avg: 4.0, b1: 4.2, b2: 4.1, b3: 3.6 },
+                ]
+            },
+            {
+                group: 'Instructors & Support Team',
+                items: [
+                    { question: 'Trainer Expertise & Clarity', avg: 4.8, b1: 4.9, b2: 4.8, b3: 4.7 },
+                    { question: 'Trainer Problem Solving', avg: 4.7, b1: 4.8, b2: 4.8, b3: 4.6 },
+                    { question: 'Assistant Support during Workshop', avg: 4.5, b1: 4.8, b2: 4.9, b3: 3.9 },
+                ]
+            },
+            {
+                group: 'Facilities & Equipment',
+                items: [
+                    { question: 'Equipment & Software Readiness', avg: 4.3, b1: 4.4, b2: 4.3, b3: 4.1 },
+                    { question: 'Room Environment & Facilities', avg: 4.2, b1: 4.3, b2: 4.1, b3: null }, 
+                ]
+            }
+        ];
+
+        // 3 & 4: คะแนน Pre-test (จาก Sheet Pre-test) vs Post-test (>= 70 ผ่าน) แยกตาม Batch
+        const performanceByBatch = [
+            { batch: 'Batch 1 (PSU Trang)', preTest: 38, postTest: 86 },
+            { batch: 'Batch 2 (PSU Suratthani)', preTest: 45, postTest: 92 },
+            { batch: 'Batch 3 (Online)', preTest: 42, postTest: 79 },
+        ];
+
+        const mistakenQuestions = [
+            {
+                question: 'Tool sequence to convert Ling App Points to Polygons?',
+                correctAnswer: 'Points to path -> Lines to polygons',
+                errorRate: 42,
+                explanation: 'Many participants struggled with the multi-step geoprocessing logic in QGIS.'
+            },
+            {
+                question: 'LUCA Discrepancy vs. Technical Topology Errors?',
+                correctAnswer: '0.5 ha discrepancy is a disclosure issue, not a GIS technical issue.',
+                errorRate: 35,
+                explanation: 'Confusion between spatial errors (gaps/overlaps) and administrative/reporting discrepancies.'
+            },
+            {
+                question: 'Consequence of clicking "OK" prematurely in Google Earth?',
+                correctAnswer: 'Polygon saves immediately making nodes hard to edit.',
+                errorRate: 28,
+                explanation: 'Beginners frequently accidentally closed polygons before finishing the boundary.'
+            }
+        ];
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('overview');
+
+            return (
+                <div className="min-h-screen">
+                    {/* Header */}
+                    <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
+                            <div className="flex items-center space-x-3">
+                                <div className="bg-green-600 p-3 rounded-lg shadow-sm">
+                                    <i className="fa-solid fa-location-dot text-white text-xl"></i>
+                                </div>
+                                <div>
+                                    <h1 className="text-xl font-bold text-slate-900">RSPO Thailand GIS Training</h1>
+                                    <p className="text-sm text-slate-500">Post-Training Analysis Dashboard (Segmented by Batch)</p>
+                                </div>
+                            </div>
+                            <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg border border-slate-200 overflow-x-auto">
+                                <button onClick={() => setActiveTab('overview')} className={`px-4 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${activeTab === 'overview' ? 'bg-white shadow-sm text-green-700' : 'text-slate-600 hover:text-slate-900'}`}>Overview & Demographics</button>
+                                <button onClick={() => setActiveTab('analytics')} className={`px-4 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${activeTab === 'analytics' ? 'bg-white shadow-sm text-green-700' : 'text-slate-600 hover:text-slate-900'}`}>Performance Analytics</button>
+                                <button onClick={() => setActiveTab('insights')} className={`px-4 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${activeTab === 'insights' ? 'bg-white shadow-sm text-green-700' : 'text-slate-600 hover:text-slate-900'}`}>Satisfaction & Insights</button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                        {/* KPI Row */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                            <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm flex items-center space-x-4">
+                                <div className="w-12 h-12 flex items-center justify-center bg-blue-50 text-blue-600 rounded-full text-xl"><i className="fa-solid fa-users"></i></div>
+                                <div>
+                                    <p className="text-sm text-slate-500 font-medium">Total Participants</p>
+                                    <h3 className="text-2xl font-bold text-slate-800">{resultData.total} <span className="text-xs font-normal text-slate-400">from Post-test</span></h3>
+                                </div>
+                            </div>
+                            <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm flex items-center space-x-4">
+                                <div className="w-12 h-12 flex items-center justify-center bg-green-50 text-green-600 rounded-full text-xl"><i className="fa-solid fa-circle-check"></i></div>
+                                <div>
+                                    <p className="text-sm text-slate-500 font-medium">Passed (Score >= 70)</p>
+                                    <h3 className="text-2xl font-bold text-green-600">{resultData.passed} <span className="text-sm font-normal text-slate-400">/ {resultData.total}</span></h3>
+                                </div>
+                            </div>
+                            <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm flex items-center space-x-4">
+                                <div className="w-12 h-12 flex items-center justify-center bg-rose-50 text-rose-600 rounded-full text-xl"><i className="fa-solid fa-circle-xmark"></i></div>
+                                <div>
+                                    <p className="text-sm text-slate-500 font-medium">Failed (Score &lt; 70)</p>
+                                    <h3 className="text-2xl font-bold text-rose-600">{resultData.failed}</h3>
+                                </div>
+                            </div>
+                            <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm flex items-center space-x-4">
+                                <div className="w-12 h-12 flex items-center justify-center bg-purple-50 text-purple-600 rounded-full text-xl"><i className="fa-solid fa-chart-line"></i></div>
+                                <div>
+                                    <p className="text-sm text-slate-500 font-medium">Pass Rate</p>
+                                    <h3 className="text-2xl font-bold text-slate-800">{resultData.passRate}%</h3>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Tab 1: Overview */}
+                        {activeTab === 'overview' && (
+                            <div className="space-y-8 animate-[fadeIn_0.5s_ease-in-out]">
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                                    {/* Demographics By Batch */}
+                                    <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm flex flex-col">
+                                        <h3 className="text-lg font-bold text-slate-800 mb-2">Participant Demographics (By Batch)</h3>
+                                        <p className="text-sm text-slate-500 mb-4">Breakdown by RSPO supply chain roles across cohorts.</p>
+                                        <div className="flex-grow h-72">
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <BarChart data={demographicsByBatch} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
+                                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                                    <XAxis dataKey="batch" axisLine={false} tickLine={false} tick={{ fill: '#475569' }} />
+                                                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#475569' }} />
+                                                    <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                                                    <Legend wrapperStyle={{ paddingTop: '20px', fontSize: '12px' }} />
+                                                    {Object.keys(roleColors).map((key) => (
+                                                        <Bar key={key} dataKey={key} stackId="a" fill={roleColors[key]} />
+                                                    ))}
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </div>
+                                    
+                                    {/* Attendance By Batch */}
+                                    <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm flex flex-col">
+                                        <h3 className="text-lg font-bold text-slate-800 mb-2">Total Attendance by Batch</h3>
+                                        <p className="text-sm text-slate-500 mb-4">Volume of participants taking the post-test per session.</p>
+                                        <div className="flex-grow h-72">
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <BarChart data={batchData} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
+                                                    <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#e2e8f0" />
+                                                    <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: '#475569' }} />
+                                                    <YAxis dataKey="batch" type="category" axisLine={false} tickLine={false} tick={{ fill: '#475569' }} width={120} />
+                                                    <Tooltip cursor={{fill: '#f8fafc'}} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                                                    <Bar dataKey="participants" name="Participants" fill="#3b82f6" radius={[0, 4, 4, 0]} barSize={40}>
+                                                        {batchData.map((entry, index) => (
+                                                            <Cell key={`cell-${index}`} fill={index === 2 ? '#8b5cf6' : '#3b82f6'} />
+                                                        ))}
+                                                    </Bar>
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Tab 2: Analytics */}
+                        {activeTab === 'analytics' && (
+                            <div className="space-y-8 animate-[fadeIn_0.5s_ease-in-out]">
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                                    {/* Performance By Batch */}
+                                    <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
+                                        <div className="flex justify-between items-start mb-6">
+                                            <div>
+                                                <h3 className="text-lg font-bold text-slate-800 mb-1">Knowledge Gain by Training Batch</h3>
+                                                <p className="text-sm text-slate-500">Average Pre-test vs Post-test score comparison.</p>
+                                            </div>
+                                            <div className="text-right">
+                                                <span className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-md mb-1"><i className="fa-solid fa-file-excel mr-1"></i> Pre-test source: GIS_Pre-test</span><br/>
+                                                <span className="inline-block bg-green-100 text-green-800 text-xs px-2 py-1 rounded-md"><i className="fa-solid fa-check-double mr-1"></i> Pass Criteria: >= 70</span>
+                                            </div>
+                                        </div>
+                                        
+                                        <div className="h-80">
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <BarChart data={performanceByBatch} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
+                                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                                    <XAxis dataKey="batch" axisLine={false} tickLine={false} tick={{ fill: '#475569', marginTop: 10 }} />
+                                                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#475569' }} domain={[0, 100]} />
+                                                    <Tooltip cursor={{fill: '#f8fafc'}} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                                                    <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px' }} />
+                                                    <Bar dataKey="preTest" name="Pre-test Avg (%)" fill="#94a3b8" radius={[4, 4, 0, 0]} barSize={40} />
+                                                    <Bar dataKey="postTest" name="Post-test Avg (%)" fill="#10b981" radius={[4, 4, 0, 0]} barSize={40} />
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </div>
+                                    
+                                    {/* Stat Summary */}
+                                    <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 shadow-lg text-white flex flex-col justify-between relative overflow-hidden">
+                                        <div className="absolute top-0 right-0 p-4 opacity-10 text-9xl"><i className="fa-solid fa-bullseye"></i></div>
+                                        <div>
+                                            <h3 className="text-lg font-bold text-green-400 mb-4 flex items-center"><i className="fa-solid fa-lightbulb mr-2"></i> Statistical Inference</h3>
+                                            <div className="space-y-4 relative z-10">
+                                                <div className="bg-slate-800/50 p-4 rounded-lg border border-slate-700">
+                                                    <p className="text-xs text-slate-400 uppercase tracking-wider mb-1">Methodology</p>
+                                                    <p className="text-sm font-medium">Paired Sample T-Test</p>
+                                                </div>
+                                                <div className="bg-slate-800/50 p-4 rounded-lg border border-slate-700">
+                                                    <p className="text-xs text-slate-400 uppercase tracking-wider mb-1">Results</p>
+                                                    <div className="flex justify-between items-end"><p className="text-sm font-medium">On-site Avg Gain:</p><p className="text-xl text-blue-400 font-mono">+47.5 pts</p></div>
+                                                    <div className="flex justify-between items-end mt-2"><p className="text-sm font-medium">Online Avg Gain:</p><p className="text-xl text-purple-400 font-mono">+37.0 pts</p></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="mt-6 pt-6 border-t border-slate-700 relative z-10">
+                                            <p className="text-sm text-slate-300 leading-relaxed"><strong className="text-white">Conclusion:</strong> While all batches show significant improvement, **Batch 3 (Online)** had a slightly lower Post-test average (79) and lower knowledge gain compared to On-site batches, highlighting the challenge of teaching GIS remotely.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                {/* Mistaken Questions */}
+                                <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
+                                    <div className="flex items-center space-x-3 mb-6">
+                                        <div className="w-10 h-10 flex items-center justify-center bg-rose-100 text-rose-600 rounded-lg text-lg"><i className="fa-regular fa-circle-question"></i></div>
+                                        <div><h3 className="text-lg font-bold text-slate-800">Common Mistaken Questions</h3><p className="text-sm text-slate-500">Topics requiring more focus in future training (Calculated from Post-test errors).</p></div>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                        {mistakenQuestions.map((item, idx) => (
+                                            <div key={idx} className="bg-slate-50 border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
+                                                <div>
+                                                    <div className="flex justify-between items-start mb-2"><h4 className="font-semibold text-slate-800 text-sm pr-4">{item.question}</h4><span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-100 text-rose-800">{item.errorRate}% Error</span></div>
+                                                    <div className="mb-4"><p className="text-xs text-slate-500 uppercase tracking-wider mb-1 font-semibold">Correct Answer / Concept:</p><p className="text-sm text-green-700 font-medium bg-green-50 p-2 rounded border border-green-100">{item.correctAnswer}</p></div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Tab 3: Insights & Satisfaction */}
+                        {activeTab === 'insights' && (
+                            <div className="space-y-6 animate-[fadeIn_0.5s_ease-in-out]">
+                                
+                                {/* Detailed Satisfaction Breakdown (NEW) */}
+                                <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
+                                    <h3 className="text-lg font-bold text-slate-800 mb-2">Detailed Satisfaction Breakdown</h3>
+                                    <p className="text-sm text-slate-500 mb-6">Grouped by topic, showing overall average and performance breakdown per batch.</p>
+                                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                                        {detailedSatisfaction.map((group, idx) => (
+                                            <div key={idx} className="bg-slate-50 p-5 rounded-lg border border-slate-200">
+                                                <h4 className="text-sm font-bold text-slate-700 mb-4 border-b border-slate-200 pb-2">
+                                                    {group.group}
+                                                </h4>
+                                                <div className="space-y-5">
+                                                    {group.items.map((item, i) => (
+                                                        <div key={i}>
+                                                            <div className="flex justify-between text-xs mb-1">
+                                                                <span className="text-slate-600 font-medium pr-2">{item.question}</span>
+                                                                <span className="font-bold text-slate-800">{item.avg}</span>
+                                                            </div>
+                                                            <div className="w-full bg-slate-200 rounded-full h-1.5 mb-1.5">
+                                                                <div className={`h-1.5 rounded-full ${item.avg >= 4.5 ? 'bg-green-500' : item.avg >= 4.0 ? 'bg-blue-500' : 'bg-amber-500'}`} style={{ width: `${(item.avg / 5) * 100}%` }}></div>
+                                                            </div>
+                                                            <div className="flex justify-between text-[10px] text-slate-400 font-mono">
+                                                                <span>B1: {item.b1}</span>
+                                                                <span>B2: {item.b2}</span>
+                                                                <span>B3: {item.b3 !== null ? item.b3 : 'N/A'}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Satisfaction Compare By Batch */}
+                                <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
+                                    <h3 className="text-lg font-bold text-slate-800 mb-2">Satisfaction Comparison (On-site vs Online)</h3>
+                                    <p className="text-sm text-slate-500 mb-6">Noticeable drop in "Assistant Support" and "Theory/Practice Ratio" during Batch 3 (Online).</p>
+                                    <div className="h-80">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={satisfactionByBatch} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
+                                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                                <XAxis dataKey="category" axisLine={false} tickLine={false} tick={{ fill: '#475569', fontSize: 12 }} />
+                                                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#475569' }} domain={[0, 5]} />
+                                                <Tooltip cursor={{fill: '#f8fafc'}} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                                                <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                                                <Bar dataKey="b1" name="Batch 1 (PSU Trang)" fill="#10b981" radius={[4, 4, 0, 0]} />
+                                                <Bar dataKey="b2" name="Batch 2 (PSU Suratthani)" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                                                <Bar dataKey="b3" name="Batch 3 (Online)" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+
+                                <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm mb-6">
+                                    <h2 className="text-xl font-bold text-slate-800 mb-2">Qualitative Text Analysis</h2>
+                                    <p className="text-sm text-slate-500">Derived from open-ended survey responses.</p>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                    <div className="bg-green-50 border border-green-100 p-6 rounded-xl flex flex-col h-full">
+                                        <div className="flex items-center space-x-3 mb-4"><div className="w-8 h-8 flex items-center justify-center bg-green-100 rounded-lg text-green-700"><i className="fa-solid fa-star"></i></div><h3 className="font-bold text-green-900 text-sm leading-tight">What impressed you the most?</h3></div>
+                                        <div className="flex-grow space-y-4">
+                                            <div className="bg-white/60 p-3 rounded-lg border border-green-200/50"><p className="text-sm text-green-800 font-medium">"อาจารย์ผู้สอนเป็นกันเองดีมาก"</p><p className="text-xs text-green-600 mt-1 italic">Trainers were highly approachable and friendly.</p></div>
+                                            <div className="bg-white/60 p-3 rounded-lg border border-green-200/50"><p className="text-sm text-green-800 font-medium">"สามารถใช้โปรแกรมเพื่อวาดแปลงได้"</p><p className="text-xs text-green-600 mt-1 italic">Successfully learned how to draw polygons using the program.</p></div>
+                                        </div>
+                                    </div>
+                                    <div className="bg-amber-50 border border-amber-100 p-6 rounded-xl flex flex-col h-full">
+                                        <div className="flex items-center space-x-3 mb-4"><div className="w-8 h-8 flex items-center justify-center bg-amber-100 rounded-lg text-amber-700"><i className="fa-solid fa-triangle-exclamation"></i></div><h3 className="font-bold text-amber-900 text-sm leading-tight">Topics needing more practice time?</h3></div>
+                                        <div className="flex-grow space-y-3">
+                                            <div className="flex items-start"><span className="text-amber-500 mr-2 mt-0.5">•</span><div><p className="text-sm text-amber-900 font-medium">Snapping Tools & Area Calculation</p><p className="text-xs text-amber-700 mt-0.5">Highly requested to prevent overlaps/gaps.</p></div></div>
+                                            <div className="flex items-start"><span className="text-amber-500 mr-2 mt-0.5">•</span><div><p className="text-sm text-amber-900 font-medium">Extracting GPS Coordinates ("ดึงพิกัด")</p><p className="text-xs text-amber-700 mt-0.5">Practical need for field data integration.</p></div></div>
+                                            <div className="flex items-start"><span className="text-amber-500 mr-2 mt-0.5">•</span><div><p className="text-sm text-amber-900 font-medium">Online Workshop Support</p><p className="text-xs text-amber-700 mt-0.5">Batch 3 faced challenges keeping up with hands-on tasks remotely.</p></div></div>
+                                        </div>
+                                    </div>
+                                    <div className="bg-blue-50 border border-blue-100 p-6 rounded-xl flex flex-col h-full">
+                                        <div className="flex items-center space-x-3 mb-4"><div className="w-8 h-8 flex items-center justify-center bg-blue-100 rounded-lg text-blue-700"><i className="fa-regular fa-compass"></i></div><h3 className="font-bold text-blue-900 text-sm leading-tight">Requests for next training?</h3></div>
+                                        <div className="flex-grow space-y-4">
+                                            <div className="bg-white/60 p-3 rounded-lg border border-blue-200/50"><p className="text-sm text-blue-800 font-medium">"การเตรียมข้อมูล LUCA"</p><p className="text-xs text-blue-600 mt-1 italic">Overwhelming demand for Land Use Change Analysis data preparation.</p></div>
+                                            <div className="bg-white/60 p-3 rounded-lg border border-blue-200/50"><p className="text-sm text-blue-800 font-medium">Advanced GIS & Custom RSPO Workflows</p><p className="text-xs text-blue-600 mt-1 italic">Provide step-by-step knowledge for RSPO compliance levels.</p></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
